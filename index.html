@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>我的身体管理</title>
+  <!-- 引入漂亮样式（Tailwind） -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 引入图表库（Chart.js）画体重曲线 -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body class="bg-gray-50 text-gray-800 min-h-screen">
+  <div class="max-w-md mx-auto p-4">
+    <h1 class="text-2xl font-bold text-center my-4">🏋️ 身体追踪器</h1>
+
+    <!-- 体重记录卡片（包含曲线） -->
+    <div class="bg-white rounded-xl shadow p-4 mb-4">
+      <h2 class="font-semibold text-lg mb-2">⚖️ 今日体重</h2>
+      <div class="flex gap-2 items-end mb-3">
+        <input type="number" id="weightInput" step="0.1" placeholder="92.7" 
+               class="border rounded-lg p-2 w-24 text-center text-lg">
+        <span class="text-gray-500 mb-1">kg</span>
+        <button onclick="saveWeight()" class="bg-blue-500 text-white px-4 py-2 rounded-lg ml-auto hover:bg-blue-600">记录</button>
+      </div>
+      <canvas id="weightChart" height="200"></canvas>
+    </div>
+
+    <!-- 热量摄入卡片 -->
+    <div class="bg-white rounded-xl shadow p-4 mb-4">
+      <h2 class="font-semibold text-lg mb-2">🍽️ 今日饮食</h2>
+      <div class="flex gap-2 mb-2">
+        <input type="text" id="foodName" placeholder="食物名称（如米饭）" class="border rounded-lg p-2 flex-1">
+        <input type="number" id="foodCal" placeholder="千卡" class="border rounded-lg p-2 w-20">
+        <button onclick="addFoodManual()" class="bg-green-500 text-white px-4 py-2 rounded-lg hover:bg-green-600">添加</button>
+      </div>
+      <ul id="foodLog" class="divide-y text-sm"></ul>
+    </div>
+
+    <!-- 运动消耗卡片 -->
+    <div class="bg-white rounded-xl shadow p-4 mb-4">
+      <h2 class="font-semibold text-lg mb-2">🔥 今日运动</h2>
+      <div class="flex gap-2 mb-2">
+        <select id="exerciseType" class="border rounded-lg p-2 flex-1">
+          <option value="350">爬坡跑步机 1h (350千卡)</option>
+          <option value="200">力量训练 1h (200千卡)</option>
+          <option value="150">其他低强度 (150千卡)</option>
+        </select>
+        <button onclick="addExercise()" class="bg-orange-400 text-white px-4 py-2 rounded-lg hover:bg-orange-500">记录</button>
+      </div>
+      <ul id="exerciseLog" class="divide-y text-sm"></ul>
+    </div>
+
+    <!-- 总结卡片 -->
+    <div class="bg-white rounded-xl shadow p-4">
+      <h2 class="font-semibold text-lg mb-2">📊 今日汇总</h2>
+      <p>今日摄入：<span id="totalCalIn">0</span> 千卡</p>
+      <p>运动消耗：<span id="totalCalOut">0</span> 千卡</p>
+      <p>净热量：<span id="netCal">0</span> 千卡</p>
+      <p class="text-sm text-gray-500 mt-2">🔥 建议每日摄入：1900 千卡</p>
+    </div>
+  </div>
+
+  <script>
+    // ----- 数据存储：自动从浏览器存储读取 -----
+    let weightData = JSON.parse(localStorage.getItem('weightData') || '[]');
+    let foodLog = JSON.parse(localStorage.getItem('foodLog') || '[]');
+    let exerciseLog = JSON.parse(localStorage.getItem('exerciseLog') || '[]');
+
+    // 页面加载时画出所有东西
+    renderAll();
+
+    // ----- 体重保存 & 曲线绘制 -----
+    function saveWeight() {
+      const input = document.getElementById('weightInput');
+      const w = parseFloat(input.value);
+      if (!w || w <= 0) {
+        alert('请输入有效体重数字');
+        return;
+      }
+      const entry = {
+        date: new Date().toLocaleDateString('zh-CN'),
+        weight: w
+      };
+      weightData.push(entry);
+      localStorage.setItem('weightData', JSON.stringify(weightData));
+      input.value = '';
+      renderWeightChart();
+    }
+
+    let weightChart;
+    function renderWeightChart() {
+      const ctx = document.getElementById('weightChart').getContext('2d');
+      if (weightChart) weightChart.destroy();
+      const labels = weightData.map(d => d.date);
+      const values = weightData.map(d => d.weight);
+      weightChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: labels,
+          datasets: [{
+            label: '体重 (kg)',
+            data: values,
+            borderColor: 'rgb(59,130,246)',
+            backgroundColor: 'rgba(59,130,246,0.1)',
+            tension: 0.3,
+            pointRadius: 4,
+            pointBackgroundColor: 'rgb(59,130,246)'
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: true,
+          scales: {
+            y: {
+              beginAtZero: false,
+              title: { display: true, text: '公斤' }
+            }
+          }
+        }
+      });
+    }
+
+    // ----- 饮食记录 -----
+    function addFoodManual() {
+      const name = document.getElementById('foodName').value.trim();
+      const cal = parseFloat(document.getElementById('foodCal').value);
+      if (!name || !cal) {
+        alert('请输入食物名称和热量');
+        return;
+      }
+      foodLog.push({
+        name: name,
+        calories: cal,
+        time: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+      });
+      localStorage.setItem('foodLog', JSON.stringify(foodLog));
+      document.getElementById('foodName').value = '';
+      document.getElementById('foodCal').value = '';
+      renderAll();
+    }
+
+    // ----- 运动记录 -----
+    function addExercise() {
+      const select = document.getElementById('exerciseType');
+      const cal = parseInt(select.value);
+      const name = select.options[select.selectedIndex].text;
+      exerciseLog.push({
+        name: name,
+        calories: cal,
+        time: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+      });
+      localStorage.setItem('exerciseLog', JSON.stringify(exerciseLog));
+      renderAll();
+    }
+
+    // ----- 画面更新 -----
+    function renderAll() {
+      // 食物列表
+      const foodUl = document.getElementById('foodLog');
+      foodUl.innerHTML = foodLog.map(f =>
+        `<li class="py-1 flex justify-between"><span>${f.name} <span class="text-gray-400 text-xs">${f.time}</span></span><span class="font-medium">${f.calories} 千卡</span></li>`
+      ).join('');
+
+      // 运动列表
+      const exUl = document.getElementById('exerciseLog');
+      exUl.innerHTML = exerciseLog.map(e =>
+        `<li class="py-1 flex justify-between"><span>${e.name} <span class="text-gray-400 text-xs">${e.time}</span></span><span class="font-medium text-green-600">-${e.calories} 千卡</span></li>`
+      ).join('');
+
+      // 计算总热量
+      const totalIn = foodLog.reduce((sum, f) => sum + f.calories, 0);
+      const totalOut = exerciseLog.reduce((sum, e) => sum + e.calories, 0);
+      document.getElementById('totalCalIn').textContent = totalIn;
+      document.getElementById('totalCalOut').textContent = totalOut;
+      document.getElementById('netCal').textContent = totalIn - totalOut;
+
+      // 画体重曲线
+      renderWeightChart();
+    }
+  </script>
+</body>
+</html>
